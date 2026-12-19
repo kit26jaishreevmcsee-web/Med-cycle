@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedCycle</title>
+<meta name="description" content="Prototype of MedCycle, an app for sorting and tracking empty medicine packaging waste. You pick or upload a photo of a package, get disposal advice per component, create a digital waste passport, find sample collection centres and see an environmental impact dashboard. Teal and amber pharmacy-label look. Similar to a recycling guide or waste tracker app.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: a pharmacy-label masthead over a four-tab workbench (Scan, Passport, Centres, Impact); one safety strip always visible. */
+:root{
+  --bg:#F1F5F3; --surface:#FFFFFF; --ink:#11302A; --muted:#566B65; --line:#D3DDD9;
+  --teal:#0E5E54; --teal-soft:#DDEDE9; --accent:#C8741A; --accent-ink:#FFFFFF; --accent-soft:#FBE9D3;
+  --good:#1F7A4F; --warn:#9A6208; --crit:#B3382C; --crit-soft:#F8E1DD; --warn-soft:#FAEFD2; --good-soft:#DDF0E5;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0C1917; --surface:#13251F; --ink:#E4EFEB; --muted:#93A9A2; --line:#264039;
+  --teal:#5FC4B3; --teal-soft:#173B35; --accent:#E8993F; --accent-ink:#1B1204; --accent-soft:#3A2A14;
+  --good:#5ECB93; --warn:#E3AE55; --crit:#F08A7C; --crit-soft:#3B1F1B; --warn-soft:#33290F; --good-soft:#163527; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0C1917; --surface:#13251F; --ink:#E4EFEB; --muted:#93A9A2; --line:#264039;
+  --teal:#5FC4B3; --teal-soft:#173B35; --accent:#E8993F; --accent-ink:#1B1204; --accent-soft:#3A2A14;
+  --good:#5ECB93; --warn:#E3AE55; --crit:#F08A7C; --crit-soft:#3B1F1B; --warn-soft:#33290F; --good-soft:#163527; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--body);margin:0;padding-block:0 3rem;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.15}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--mono);font-size:12px;letter-spacing:.04em}
+.label{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+
+header.mast{padding:22px 0 14px;display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;border-bottom:2px solid var(--ink)}
+.brand h1{font-size:34px;letter-spacing:-.02em}
+.brand h1 span{color:var(--accent)}
+.brand p{margin:4px 0 0;color:var(--muted);max-width:46ch}
+.sdg{font-family:var(--mono);font-size:11px;border:1px solid var(--ink);padding:6px 10px;line-height:1.4}
+.sdg b{display:block;font-size:13px}
+
+.safety{margin-top:14px;background:var(--warn-soft);border:1px solid var(--warn);padding:10px 14px;display:flex;gap:10px;align-items:flex-start;font-size:13.5px}
+.safety strong{white-space:nowrap}
+.safety div{min-width:0}
+
+nav.tabs{display:flex;gap:4px;margin:18px 0 20px;overflow-x:auto;border-bottom:1px solid var(--line)}
+nav.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--muted);white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+nav.tabs button:hover{color:var(--ink)}
+.badge{font-family:var(--mono);font-size:11px;background:var(--teal-soft);color:var(--teal);padding:1px 6px;margin-left:6px}
+
+section.view[hidden]{display:none}
+.grid2{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px}
+@media (max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);padding:18px}
+.panel h2{font-size:20px;margin-bottom:4px}
+.panel .sub{color:var(--muted);margin:0 0 14px;font-size:14px}
+.stack{display:flex;flex-direction:column;gap:14px}
+
+.drop{display:block;border:2px dashed var(--line);padding:22px 14px;text-align:center;cursor:pointer;background:var(--bg)}
+.drop:hover{border-color:var(--teal)}
+.drop img{max-width:100%;max-height:190px;display:block;margin:0 auto 8px}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:2px solid var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--surface);padding:7px 11px;cursor:pointer;font-size:13.5px}
+.chip:hover{border-color:var(--teal)}
+.chip[aria-pressed="true"]{background:var(--teal);color:var(--surface);border-color:var(--teal)}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;padding:11px 18px;font-weight:600;cursor:pointer}
+.btn:hover{filter:brightness(1.06)}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+.detect{display:flex;gap:12px;align-items:center;padding:12px 14px;background:var(--teal-soft);margin-top:12px}
+.detect .conf{font-family:var(--display);font-size:26px;font-weight:700;color:var(--teal)}
+.scanline{height:4px;background:var(--line);margin-top:10px;overflow:hidden}
+.scanline i{display:block;height:100%;width:0;background:var(--accent);transition:width .9s ease}
+
+.part{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line)}
+.part:first-of-type{border-top:0}
+.tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;align-self:start;white-space:nowrap}
+.tag.recycle{background:var(--good-soft);color:var(--good)}
+.tag.general{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.tag.special{background:var(--warn-soft);color:var(--warn)}
+.tag.takeback{background:var(--crit-soft);color:var(--crit)}
+.part h3{font-size:16px}
+.part p{margin:2px 0 0;color:var(--muted);font-size:14px;grid-column:2}
+.verify{font-size:13px;color:var(--muted);border-left:3px solid var(--accent);padding-left:10px;margin-top:12px}
+.empty{padding:34px 10px;text-align:center;color:var(--muted)}
+
+/* passport */
+.pp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;border:1px solid var(--line);background:var(--surface);margin-bottom:14px}
+.pp .main{padding:16px;min-width:0}
+.pp .stub{border-left:2px dashed var(--line);padding:16px;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:center}
+.pp .stub svg{width:84px;height:84px}
+.pp h3{font-size:18px}
+.pid{font-family:var(--mono);color:var(--teal);font-size:13px;letter-spacing:.06em}
+.status{display:inline-block;font-family:var(--mono);font-size:11px;padding:2px 8px;text-transform:uppercase;letter-spacing:.06em}
+.s0{background:var(--warn-soft);color:var(--warn)}.s1{background:var(--accent-soft);color:var(--accent)}.s2{background:var(--good-soft);color:var(--good)}
+.tl{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tl li{border-top:3px solid var(--line);padding-top:6px;font-size:12.5px;color:var(--muted)}
+.tl li.done{border-top-color:var(--good);color:var(--ink)}
+.tl li b{display:block;font-size:13px}
+@media (max-width:520px){.pp{grid-template-columns:minmax(0,1fr)}.pp .stub{border-left:0;border-top:2px dashed var(--line);flex-direction:row}}
+
+/* centres */
+.centre{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:14px 0;border-top:1px solid var(--line)}
+.centre:first-child{border-top:0}
+.centre h3{font-size:16px}
+.centre p{margin:2px 0 0;color:var(--muted);font-size:13.5px}
+.dist{font-family:var(--display);font-size:20px;font-weight:700;text-align:right}
+.dist small{display:block;font-family:var(--mono);font-size:11px;color:var(--muted);font-weight:400}
+.acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.acc span{font-size:11.5px;border:1px solid var(--line);padding:1px 7px}
+.acc span.ok{border-color:var(--good);color:var(--good)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12.5px;color:var(--muted)}
+.field input,.field select{border:1px solid var(--line);background:var(--bg);padding:9px 10px;min-width:0}
+.rail{position:relative;height:120px;background:var(--bg);border:1px solid var(--line);margin-bottom:12px;overflow:hidden}
+.rail .you{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;background:var(--ink);border-radius:50%}
+.rail .pin{position:absolute;width:12px;height:12px;margin:-6px;background:var(--accent);transform:rotate(45deg)}
+.rail .ring{position:absolute;left:50%;top:50%;border:1px dashed var(--line);border-radius:50%;transform:translate(-50%,-50%)}
+.rail .cap{position:absolute;right:8px;bottom:6px}
+
+/* impact */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:var(--surface);border:1px solid var(--line);padding:14px}
+.kpi b{display:block;font-family:var(--display);font-size:30px;line-height:1.1;font-variant-numeric:tabular-nums;margin-top:4px}
+.kpi small{color:var(--muted)}
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:130px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13.5px}
+.bar .track{height:16px;background:var(--bg);border:1px solid var(--line)}
+.bar .fill{height:100%;background:var(--teal)}
+.bar .v{font-family:var(--mono);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:480px){.bar{grid-template-columns:90px minmax(0,1fr) 54px}}
+.funnel{display:flex;gap:4px;margin-top:6px}
+.funnel div{flex:1;padding:10px;background:var(--teal-soft);min-width:0}
+.funnel div:nth-child(2){background:var(--accent-soft)}
+.funnel div:nth-child(3){background:var(--good-soft)}
+.funnel b{font-family:var(--display);font-size:22px;display:block}
+.note{font-size:12.5px;color:var(--muted)}
+footer{margin-top:28px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="mast">
+    <div class="brand">
+      <h1>Med<span>Cycle</span></h1>
+      <p>AI-powered pharmaceutical packaging waste management. Scan an empty pack, sort it correctly, track it, drop it off.</p>
+    </div>
+    <div class="sdg"><b>SDG 12.8</b>Awareness of sustainable lifestyles</div>
+  </header>
+
+  <div class="safety" role="note">
+    <strong>Packaging only.</strong>
+    <div>MedCycle never collects or redistributes medicines. Leftover or expired medicine goes to your local pharmacy, hospital or authorised take-back scheme. Disposal advice here is a suggestion to verify against local rules, not a final ruling.</div>
+  </div>
+
+  <nav class="tabs" role="tablist" aria-label="MedCycle sections">
+    <button role="tab" id="t-scan" aria-selected="true" data-tab="scan">1 · Scan &amp; sort</button>
+    <button role="tab" id="t-passport" aria-selected="false" data-tab="passport">2 · Waste passport<span class="badge" id="pcount">0</span></button>
+    <button role="tab" id="t-centres" aria-selected="false" data-tab="centres">3 · Collection centres</button>
+    <button role="tab" id="t-impact" aria-selected="false" data-tab="impact">4 · Impact</button>
+  </nav>
+
+  <!-- SCAN -->
+  <section class="view" id="v-scan">
+    <div class="grid2">
+      <div class="panel stack">
+        <div>
+          <h2>Scan a package</h2>
+          <p class="sub">Upload a photo of an empty pack, or choose a sample.</p>
+        </div>
+        <label class="drop" id="drop">
+          <input type="file" accept="image/*" id="file">
+          <div id="dropInner"><b>Choose a photo</b><br><span class="note">Empty blister, bottle, vial, box or tube</span></div>
+        </label>
+        <div>
+          <div class="label" style="margin-bottom:8px">Or try a sample</div>
+          <div class="chips" id="samples"></div>
+        </div>
+        <div id="detectBox"></div>
+        <p class="note">Prototype note: the recognition step is a placeholder. It suggests a package type and you confirm it, so a real vision model can replace it later.</p>
+      </div>
+      <div class="panel" id="advice">
+        <div class="empty"><b>Disposal advice appears here.</b><br>Scan or pick a package to see how each part should be handled.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PASSPORT -->
+  <section class="view" id="v-passport" hidden>
+    <div class="panel" style="margin-bottom:16px">
+      <h2>Digital waste passport</h2>
+      <p class="sub" style="margin:0">Each logged package gets an ID and a three-step trail: logged, sorted at home, delivered to a centre. The stub code below is a demo pattern, not a scannable QR code.</p>
+    </div>
+    <div id="passports"></div>
+  </section>
+
+  <!-- CENTRES -->
+  <section class="view" id="v-centres" hidden>
+    <div class="grid2">
+      <div class="panel stack">
+        <div><h2>Find a collection centre</h2><p class="sub" style="margin:0">Filter by what you need to drop off.</p></div>
+        <div class="field"><label for="city">Your area</label><input id="city" value="Sample City" autocomplete="off"></div>
+        <div class="field"><label for="need">What are you dropping off?</label>
+          <select id="need">
+            <option value="any">Anything</option>
+            <option value="blister">Blister foil and plastic</option>
+            <option value="glass">Glass bottles and vials</option>
+            <option value="sharps">Syringes and sharps</option>
+            <option value="inhaler">Inhalers and aerosols</option>
+            <option value="paper">Cartons and leaflets</option>
+            <option value="medicine">Leftover medicine (not packaging)</option>
+          </select></div>
+        <p class="note">Sample data. Centre names and distances are invented for this prototype. A live version would read from a verified register kept by local authorities.</p>
+      </div>
+      <div class="panel">
+        <div class="rail" id="rail" aria-hidden="true"><span class="label cap">Sketch, not to scale</span></div>
+        <div id="centres"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IMPACT -->
+  <section class="view" id="v-impact" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="panel">
+        <h2>Material diverted</h2>
+        <p class="sub">Grams of packaging delivered to a centre, by material.</p>
+        <div class="bars" id="bars"></div>
+      </div>
+      <div class="panel">
+        <h2>Where your packs are</h2>
+        <p class="sub">Every pack moves through three stages.</p>
+        <div class="funnel" id="funnel"></div>
+        <p class="note" style="margin-top:14px">Weights and emission factors are rough, rounded estimates for demonstration. A real deployment would use pack-level data and local recycling rates.</p>
+        <div class="row" style="margin-top:10px"><button class="btn ghost" id="clearEx">Remove example records</button></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>MedCycle prototype · sample data only · verify every suggestion with your local pharmaceutical take-back or waste authority.</footer>
+</div>
+
+<script>
+(function(){
+var ITEMS=[
+{id:"blister",name:"Tablet blister strip in carton",weight:14,co2:38,centre:["blister","paper"],parts:[
+ {n:"Blister strip (foil + plastic)",m:"Aluminium / PVC laminate",g:5,a:"special",t:"Mixed layers are hard to recycle. Put empty strips in the blister collection box if a centre offers one. Otherwise use general waste."},
+ {n:"Printed carton",m:"Paperboard",g:7,a:"recycle",t:"Flatten and add to dry paper recycling. Remove any plastic window."},
+ {n:"Patient leaflet",m:"Paper",g:2,a:"recycle",t:"Dry paper recycling. Keep it dry and uncrumpled."}]},
+{id:"amber",name:"Amber glass bottle with cap",weight:62,co2:55,centre:["glass"],parts:[
+ {n:"Amber glass bottle",m:"Glass",g:48,a:"recycle",t:"Empty fully and remove the label if easy. Glass collection is common, but ask whether your scheme takes pharmacy glass."},
+ {n:"Child-resistant cap",m:"Polypropylene",g:6,a:"general",t:"Small caps often fall through sorting. Keep on the bottle only if your scheme says so."},
+ {n:"Label and dispensing sticker",m:"Paper with adhesive",g:2,a:"general",t:"Scratch out or remove patient details before disposal. This protects privacy."},
+ {n:"Outer carton",m:"Paperboard",g:6,a:"recycle",t:"Paper recycling."}]},
+{id:"vial",name:"Injectable vial with rubber stopper",weight:18,co2:20,centre:["glass","sharps"],parts:[
+ {n:"Glass vial",m:"Glass",g:12,a:"special",t:"Treat as pharmaceutical glass. Many schemes ask for vials to be returned, not put in household glass."},
+ {n:"Rubber stopper and aluminium seal",m:"Rubber + aluminium",g:4,a:"special",t:"Keep together with the vial. Do not separate by hand."},
+ {n:"Carton",m:"Paperboard",g:2,a:"recycle",t:"Paper recycling."}]},
+{id:"syringe",name:"Syringe or pen needle",weight:9,co2:0,centre:["sharps"],parts:[
+ {n:"Needle and sharps",m:"Steel + plastic",g:3,a:"takeback",t:"Never put in household bins or recycling. Use a rigid sharps container and return it to a hospital or clinic scheme."},
+ {n:"Plastic barrel or pen body",m:"Plastic",g:6,a:"takeback",t:"Treat as contaminated sharps waste unless your clinic says otherwise."}]},
+{id:"inhaler",name:"Inhaler (pressurised canister)",weight:38,co2:32,centre:["inhaler"],parts:[
+ {n:"Pressurised canister",m:"Aluminium + propellant",g:14,a:"special",t:"Do not puncture or burn. Return to a pharmacy that accepts inhalers. Some schemes recover the propellant."},
+ {n:"Plastic actuator",m:"Plastic",g:20,a:"special",t:"Return with the canister. It is not usually accepted in household plastic recycling."},
+ {n:"Carton",m:"Paperboard",g:4,a:"recycle",t:"Paper recycling."}]},
+{id:"tube",name:"Ointment or cream tube",weight:12,co2:14,centre:["paper"],parts:[
+ {n:"Laminate tube",m:"Plastic / aluminium",g:8,a:"general",t:"Squeeze out what you can. Most tubes cannot be recycled at home. Use general waste unless a scheme says otherwise."},
+ {n:"Screw cap",m:"Plastic",g:2,a:"general",t:"General waste."},
+ {n:"Carton",m:"Paperboard",g:2,a:"recycle",t:"Paper recycling."}]},
+{id:"syrup",name:"Liquid medicine bottle with measuring cup",weight:48,co2:30,centre:["glass","paper"],parts:[
+ {n:"Plastic or glass bottle",m:"PET or glass",g:34,a:"recycle",t:"Rinse only if the label allows. Never pour leftover liquid down the drain; return it to a pharmacy."},
+ {n:"Measuring cup",m:"Polypropylene",g:6,a:"general",t:"Wash and reuse for the same course only. Then general waste."},
+ {n:"Carton and leaflet",m:"Paper",g:8,a:"recycle",t:"Paper recycling."}]}
+];
+var ACT={recycle:"Recycle",general:"General waste",special:"Special handling",takeback:"Take-back only"};
+var MATS=["Paper","Glass","Plastic","Aluminium","Mixed","Steel"];
+function matGroup(m){m=m.toLowerCase();
+ if(m.indexOf("paper")>-1)return"Paper";
+ if(m.indexOf("glass")>-1)return"Glass";
+ if(m.indexOf("steel")>-1)return"Steel";
+ if(m.indexOf("/")>-1||m.indexOf("+")>-1)return"Mixed";
+ if(m.indexOf("alumin")>-1)return"Aluminium";
+ return"Plastic";}
+var CENTRES=[
+ {n:"Riverside Pharmacy take-back point",a:"12 Market Road",d:0.8,acc:["paper","blister","inhaler","medicine"]},
+ {n:"Civil Hospital waste desk",a:"Block C, Main Gate",d:2.4,acc:["sharps","glass","medicine","blister"]},
+ {n:"Ward 7 recycling hub",a:"Depot Lane",d:3.1,acc:["paper","glass","blister"]},
+ {n:"Green Cross Chemist",a:"North Plaza, Shop 4",d:4.6,acc:["inhaler","blister","paper","medicine"]},
+ {n:"District clinic sharps bin",a:"Health Centre, Ground floor",d:5.2,acc:["sharps","glass"]}];
+var NEEDL={blister:"Blister",glass:"Glass",sharps:"Sharps",inhaler:"Inhalers",paper:"Paper",medicine:"Medicine"};
+
+var $=function(s){return document.querySelector(s)};
+var state={item:null,img:null,saved:{}};
+var passports=[];
+function load(){try{var r=localStorage.getItem("medcycle.v1");if(r)passports=JSON.parse(r)}catch(e){}
+ if(!passports.length&&!loadedFlag()){seed()}}
+function loadedFlag(){try{return localStorage.getItem("medcycle.seeded")==="1"}catch(e){return false}}
+function save(){try{localStorage.setItem("medcycle.v1",JSON.stringify(passports));localStorage.setItem("medcycle.seeded","1")}catch(e){}}
+function seed(){
+ var ex=[["blister","2026-12-02"],["amber","2026-12-06"],["tube","2026-12-11"]];
+ ex.forEach(function(x,i){var it=get(x[0]);passports.push(make(it,new Date(x[1]+"T10:00:00").toISOString(),2,true,"MC-EX-00"+(i+1)))});
+}
+function get(id){return ITEMS.filter(function(i){return i.id===id})[0]}
+function make(it,when,status,ex,id){
+ var t=new Date(when).getTime();
+ return{id:id||("MC-26-"+Math.random().toString(36).slice(2,8).toUpperCase()),item:it.id,name:it.name,created:when,
+  ev:[when,status>=1?new Date(t+3600e3*20).toISOString():null,status>=2?new Date(t+3600e3*72).toISOString():null],ex:!!ex}}
+function fmt(iso){var d=new Date(iso);return d.toLocaleDateString(undefined,{day:"numeric",month:"short"})+", "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+
+/* tabs */
+function tab(name){
+ ["scan","passport","centres","impact"].forEach(function(n){
+  $("#v-"+n).hidden=n!==name;$("#t-"+n).setAttribute("aria-selected",n===name)});
+ try{history.replaceState(null,"","#"+name)}catch(e){}
+ if(name==="passport")renderPassports();if(name==="impact")renderImpact();if(name==="centres")renderCentres();}
+document.querySelectorAll("[data-tab]").forEach(function(b){b.addEventListener("click",function(){tab(b.dataset.tab)})});
+
+/* scan */
+var sampleBox=$("#samples");
+ITEMS.forEach(function(it){var b=document.createElement("button");b.className="chip";b.type="button";b.textContent=it.name.split(" with ")[0].split(" in ")[0];b.setAttribute("aria-pressed","false");b.dataset.id=it.id;
+ b.addEventListener("click",function(){state.img=null;resetDrop();analyse(it.id,false)});sampleBox.appendChild(b)});
+function resetDrop(){$("#dropInner").innerHTML='<b>Choose a photo</b><br><span class="note">Empty blister, bottle, vial, box or tube</span>'}
+$("#file").addEventListener("change",function(e){
+ var f=e.target.files&&e.target.files[0];if(!f)return;
+ var url=URL.createObjectURL(f);
+ $("#dropInner").innerHTML='<img alt="Uploaded package" src="'+url+'"><span class="note">'+esc(f.name)+'</span>';
+ var guess=ITEMS[(f.size+f.name.length)%ITEMS.length].id;
+ analyse(guess,true)});
+function analyse(id,fromPhoto){
+ state.item=null;
+ document.querySelectorAll("#samples .chip").forEach(function(c){c.setAttribute("aria-pressed",!fromPhoto&&c.dataset.id===id)});
+ var box=$("#detectBox");
+ box.innerHTML='<div class="detect"><div style="flex:1;min-width:0"><div class="label">Analysing package…</div><div class="scanline"><i id="sl"></i></div></div></div>';
+ requestAnimationFrame(function(){var s=$("#sl");if(s)s.style.width="100%"});
+ setTimeout(function(){
+  var it=get(id),conf=fromPhoto?72+(id.length*3)%15:94;
+  state.item=it;
+  var opts=ITEMS.map(function(o){return'<option value="'+o.id+'"'+(o.id===id?" selected":"")+'>'+esc(o.name)+'</option>'}).join("");
+  box.innerHTML='<div class="detect"><div class="conf">'+conf+'%</div><div style="min-width:0"><div class="label">'+(fromPhoto?"Suggested match (demo)":"Sample selected")+'</div><b>'+esc(it.name)+'</b></div></div>'+
+   (fromPhoto?'<div class="field" style="margin-top:10px"><label for="fix">Not right? Correct the package type</label><select id="fix">'+opts+'</select></div>':"");
+  var fx=$("#fix");if(fx)fx.addEventListener("change",function(){analyse2(fx.value)});
+  renderAdvice();},950);}
+function analyse2(id){state.item=get(id);$("#detectBox .b")&&0;var b=$("#detectBox b");if(b)b.textContent=state.item.name;renderAdvice()}
+function renderAdvice(){
+ var it=state.item;if(!it)return;
+ var w=it.parts.reduce(function(s,p){return s+p.g},0);
+ var saved=!!state.saved[it.id+"|"+state.lastKey];
+ var h='<h2>'+esc(it.name)+'</h2><p class="sub">About '+w+' g across '+it.parts.length+' parts. Sort each part separately.</p>';
+ it.parts.forEach(function(p){h+='<div class="part"><span class="tag '+p.a+'">'+ACT[p.a]+'</span><h3>'+esc(p.n)+'</h3><p><span class="mono">'+esc(p.m)+' · '+p.g+' g</span><br>'+esc(p.t)+'</p></div>'});
+ h+='<div class="verify">AI suggestions can be wrong and local rules differ. Check with your pharmacist or municipal waste office before relying on this. Empty means empty: no tablets, liquid or residue.</div>';
+ h+='<div class="row" style="margin-top:14px"><button class="btn" id="mk">Create waste passport</button><button class="btn ghost" id="fc">Find a centre</button></div>';
+ $("#advice").innerHTML=h;
+ $("#mk").addEventListener("click",function(){
+  var p=make(it,new Date().toISOString(),0,false);passports.unshift(p);save();updateCount();
+  $("#mk").textContent="Passport "+p.id+" created";$("#mk").disabled=true;
+  setTimeout(function(){tab("passport")},700)});
+ $("#fc").addEventListener("click",function(){var n=it.centre[0];$("#need").value=it.centre.indexOf("sharps")>-1?"sharps":n;tab("centres")});}
+
+/* passport */
+function stub(id){
+ var h=0;for(var i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))>>>0;
+ var s=9,cells="";
+ for(var y=0;y<s;y++)for(var x=0;x<s;x++){
+  var corner=(x<3&&y<3)||(x>5&&y<3)||(x<3&&y>5);
+  h=(h*1664525+1013904223)>>>0;
+  if(corner?(x%2===1&&y%2===1?false:(x===0||y===0||x===2||y===2||x===6||x===8||y===6||y===8)):(h>>>28)%2===0)cells+='<rect x="'+x+'" y="'+y+'" width="1" height="1"/>'}
+ return'<svg viewBox="0 0 9 9" role="img" aria-label="Demo pattern for '+id+'" fill="currentColor" shape-rendering="crispEdges">'+cells+'</svg>'}
+var STEP=["Logged","Sorted at home","Delivered to centre"];
+function renderPassports(){
+ var el=$("#passports");
+ if(!passports.length){el.innerHTML='<div class="panel empty"><b>No passports yet.</b><br>Scan a package and choose “Create waste passport”.</div>';return}
+ el.innerHTML=passports.map(function(p,i){
+  var st=p.ev.filter(Boolean).length-1;
+  var it=get(p.item);
+  var w=it.parts.reduce(function(s,x){return s+x.g},0);
+  var tl=STEP.map(function(s,k){return'<li class="'+(p.ev[k]?"done":"")+'"><b>'+s+'</b>'+(p.ev[k]?fmt(p.ev[k]):"Pending")+'</li>'}).join("");
+  var next=st<2?'<button class="btn" data-adv="'+i+'">Mark '+STEP[st+1].toLowerCase()+'</button>':'<span class="note">Trail complete.</span>';
+  return'<article class="pp"><div class="main"><div class="row" style="justify-content:space-between"><span class="pid">'+p.id+'</span><span class="status s'+st+'">'+STEP[st]+'</span></div>'+
+   '<h3 style="margin:6px 0 2px">'+esc(p.name)+'</h3><div class="note">'+w+' g · '+it.parts.length+' parts'+(p.ex?' · example record':'')+'</div>'+
+   '<ul class="tl">'+tl+'</ul><div class="row" style="margin-top:12px">'+next+'<button class="btn ghost" data-del="'+i+'">Delete</button></div></div>'+
+   '<div class="stub" style="color:var(--ink)">'+stub(p.id)+'<span class="mono">'+p.id.slice(-6)+'</span></div></article>'}).join("");
+ el.querySelectorAll("[data-adv]").forEach(function(b){b.addEventListener("click",function(){
+  var p=passports[+b.dataset.adv],st=p.ev.filter(Boolean).length;p.ev[st]=new Date().toISOString();save();renderPassports();renderImpact()})});
+ el.querySelectorAll("[data-del]").forEach(function(b){b.addEventListener("click",function(){
+  passports.splice(+b.dataset.del,1);save();updateCount();renderPassports();renderImpact()})});}
+function updateCount(){$("#pcount").textContent=passports.length}
+
+/* centres */
+function renderCentres(){
+ var need=$("#need").value;
+ var list=CENTRES.map(function(c){return{c:c,ok:need==="any"||c.acc.indexOf(need)>-1}}).filter(function(x){return x.ok}).sort(function(a,b){return a.c.d-b.c.d});
+ var rail=$("#rail");rail.querySelectorAll(".pin,.ring").forEach(function(n){n.remove()});
+ [30,60,90].forEach(function(r){var e=document.createElement("div");e.className="ring";e.style.width=r*2+"px";e.style.height=r*2+"px";rail.appendChild(e)});
+ list.forEach(function(x,i){var a=(i*137+40)*Math.PI/180,r=Math.min(52,x.c.d*11);
+  var p=document.createElement("div");p.className="pin";p.style.left="calc(50% + "+(Math.cos(a)*r*2.2).toFixed(0)+"px)";p.style.top="calc(50% + "+(Math.sin(a)*r*.9).toFixed(0)+"px)";rail.appendChild(p)});
+ $("#centres").innerHTML=list.length?list.map(function(x){var c=x.c;
+  return'<div class="centre"><div style="min-width:0"><h3>'+esc(c.n)+'</h3><p>'+esc(c.a)+', '+esc($("#city").value||"your area")+'</p><div class="acc">'+
+   Object.keys(NEEDL).map(function(k){return'<span class="'+(c.acc.indexOf(k)>-1?"ok":"")+'">'+(c.acc.indexOf(k)>-1?"✓ ":"")+NEEDL[k]+'</span>'}).join("")+
+   '</div></div><div class="dist">'+c.d.toFixed(1)+'<small>km</small></div></div>'}).join(""):'<div class="empty">No sample centre accepts that item.</div>';}
+$("#need").addEventListener("change",renderCentres);$("#city").addEventListener("input",renderCentres);
+
+/* impact */
+function renderImpact(){
+ var done=passports.filter(function(p){return p.ev[2]});
+ var g=0,co=0,byMat={};
+ done.forEach(function(p){var it=get(p.item);co+=it.co2;
+  it.parts.forEach(function(x){if(x.a==="takeback")return;g+=x.g;var m=matGroup(x.m);byMat[m]=(byMat[m]||0)+x.g})});
+ var k=[["Packs delivered",done.length,"of "+passports.length+" logged"],["Material diverted",g+" g","excludes sharps"],["CO₂e avoided",(co/1000).toFixed(2)+" kg","rough estimate"],["Passports",passports.length,"in this browser"]];
+ $("#kpis").innerHTML=k.map(function(x){return'<div class="kpi"><span class="label">'+x[0]+'</span><b>'+x[1]+'</b><small>'+x[2]+'</small></div>'}).join("");
+ var max=Math.max.apply(null,Object.keys(byMat).map(function(m){return byMat[m]}).concat([1]));
+ var rows=MATS.filter(function(m){return byMat[m]});
+ $("#bars").innerHTML=rows.length?rows.map(function(m){return'<div class="bar"><span>'+m+'</span><div class="track"><div class="fill" style="width:'+(byMat[m]/max*100).toFixed(0)+'%"></div></div><span class="v">'+byMat[m]+' g</span></div>'}).join(""):'<div class="empty">Deliver a pack to a centre to see material totals.</div>';
+ var c=[0,0,0];passports.forEach(function(p){var s=p.ev.filter(Boolean).length;c[s-1]++});
+ $("#funnel").innerHTML=["Logged","Sorted","Delivered"].map(function(l,i){return'<div><b>'+c[i]+'</b><span class="note">'+l+'</span></div>'}).join("");
+ $("#clearEx").hidden=!passports.some(function(p){return p.ex});}
+$("#clearEx").addEventListener("click",function(){passports=passports.filter(function(p){return!p.ex});save();updateCount();renderImpact();renderPassports()});
+
+load();updateCount();renderCentres();renderImpact();
+var h=(location.hash||"").slice(1);if(["scan","passport","centres","impact"].indexOf(h)>-1)tab(h);
+})();
+</script>
+
+</body>
+</html>
